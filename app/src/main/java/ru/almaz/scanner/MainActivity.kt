@@ -1,61 +1,120 @@
 package ru.almaz.scanner
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         setContent {
-            ScannerScreen()
+            ScannerScreen(this)
         }
     }
 }
 
 @Composable
-fun ScannerScreen() {
+fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
+    val context = LocalContext.current
+    var cameraVisible by remember { mutableStateOf(false) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        cameraVisible = granted
+    }
+
     MaterialTheme {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.White
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = "АлмаЗ-СканеР",
-                    fontSize = 28.sp,
-                    color = Color.Black
+            Text("АлмаЗ-СканеР", style = MaterialTheme.typography.h5)
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (cameraVisible) {
+                CameraPreview(
+                    lifecycleOwner = lifecycleOwner,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = "Автономный PDF-сканер",
-                    fontSize = 16.sp,
-                    color = Color.DarkGray
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
-
-                Button(onClick = {}) {
+                Button(
+                    onClick = { cameraVisible = false },
+                    modifier = Modifier.padding(top = 16.dp)
+                ) {
+                    Text("Назад")
+                }
+            } else {
+                Button(
+                    onClick = {
+                        if (ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                        ) {
+                            cameraVisible = true
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    }
+                ) {
                     Text("Сканировать документ")
                 }
             }
         }
     }
+}
+
+@Composable
+fun CameraPreview(
+    lifecycleOwner: LifecycleOwner,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            val previewView = PreviewView(ctx)
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
+
+            cameraProviderFuture.addListener({
+                val cameraProvider = cameraProviderFuture.get()
+                val preview = Preview.Builder().build()
+                preview.setSurfaceProvider(previewView.surfaceProvider)
+
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview
+                )
+            }, ContextCompat.getMainExecutor(ctx))
+
+            previewView
+        }
+    )
 }
