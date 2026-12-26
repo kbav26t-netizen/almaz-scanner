@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.Camera
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -35,6 +36,8 @@ class MainActivity : ComponentActivity() {
 fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
     val context = LocalContext.current
     var cameraVisible by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -59,10 +62,26 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
                     lifecycleOwner = lifecycleOwner,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
+                        .weight(1f),
+                    onCameraReady = { camera = it }
                 )
                 Button(
-                    onClick = { cameraVisible = false },
+                    enabled = camera?.cameraInfo?.hasFlashUnit() == true,
+                    onClick = {
+                        val nextState = !torchEnabled
+                        camera?.cameraControl?.enableTorch(nextState)
+                        torchEnabled = nextState
+                    }
+                ) {
+                    Text(if (torchEnabled) "Выключить фонарик" else "Включить фонарик")
+                }
+                Button(
+                    onClick = {
+                        camera?.cameraControl?.enableTorch(false)
+                        torchEnabled = false
+                        camera = null
+                        cameraVisible = false
+                    },
                     modifier = Modifier.padding(top = 16.dp)
                 ) {
                     Text("Назад")
@@ -91,7 +110,8 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
 @Composable
 fun CameraPreview(
     lifecycleOwner: LifecycleOwner,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCameraReady: (Camera) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -107,11 +127,12 @@ fun CameraPreview(
                 preview.setSurfaceProvider(previewView.surfaceProvider)
 
                 cameraProvider.unbindAll()
-                cameraProvider.bindToLifecycle(
+                val boundCamera = cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview
                 )
+                onCameraReady(boundCamera)
             }, ContextCompat.getMainExecutor(ctx))
 
             previewView
