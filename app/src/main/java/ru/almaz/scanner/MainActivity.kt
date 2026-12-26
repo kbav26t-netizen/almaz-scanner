@@ -2,6 +2,8 @@ package ru.almaz.scanner
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Camera
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -38,6 +42,9 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
     var cameraVisible by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torchEnabled by remember { mutableStateOf(false) }
+    var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var captureStatus by remember { mutableStateOf("Фотографии ещё не сделаны") }
+    var photoCount by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -63,8 +70,45 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    onCameraReady = { camera = it }
+                    onCameraReady = { camera = it },
+                    onImageCaptureReady = { imageCapture = it }
                 )
+                Button(
+                    enabled = imageCapture != null,
+                    onClick = {
+                        val name = "AlmaZ_${System.currentTimeMillis()}"
+                        val contentValues = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.jpg")
+                            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/AlmaZ-Scanner")
+                        }
+                        val outputOptions = ImageCapture.OutputFileOptions.Builder(
+                            context.contentResolver,
+                            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                            contentValues
+                        ).build()
+
+                        imageCapture?.takePicture(
+                            outputOptions,
+                            ContextCompat.getMainExecutor(context),
+                            object : ImageCapture.OnImageSavedCallback {
+                                override fun onImageSaved(
+                                    outputFileResults: ImageCapture.OutputFileResults
+                                ) {
+                                    photoCount++
+                                    captureStatus = "Сохранено фотографий: $photoCount"
+                                }
+
+                                override fun onError(exception: ImageCaptureException) {
+                                    captureStatus = "Ошибка съёмки: ${exception.message}"
+                                }
+                            }
+                        )
+                    }
+                ) {
+                    Text("Сфотографировать документ")
+                }
+                Text(captureStatus)
                 Button(
                     enabled = camera?.cameraInfo?.hasFlashUnit() == true,
                     onClick = {
@@ -80,6 +124,7 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
                         camera?.cameraControl?.enableTorch(false)
                         torchEnabled = false
                         camera = null
+                        imageCapture = null
                         cameraVisible = false
                     },
                     modifier = Modifier.padding(top = 16.dp)
@@ -111,7 +156,8 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner) {
 fun CameraPreview(
     lifecycleOwner: LifecycleOwner,
     modifier: Modifier = Modifier,
-    onCameraReady: (Camera) -> Unit
+    onCameraReady: (Camera) -> Unit,
+    onImageCaptureReady: (ImageCapture) -> Unit
 ) {
     val context = LocalContext.current
 
@@ -125,14 +171,19 @@ fun CameraPreview(
                 val cameraProvider = cameraProviderFuture.get()
                 val preview = Preview.Builder().build()
                 preview.setSurfaceProvider(previewView.surfaceProvider)
+                val imageCapture = ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .build()
 
                 cameraProvider.unbindAll()
                 val boundCamera = cameraProvider.bindToLifecycle(
                     lifecycleOwner,
                     CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview
+                    preview,
+                    imageCapture
                 )
                 onCameraReady(boundCamera)
+                onImageCaptureReady(imageCapture)
             }, ContextCompat.getMainExecutor(ctx))
 
             previewView
