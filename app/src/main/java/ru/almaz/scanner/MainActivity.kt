@@ -61,6 +61,7 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
     var captureStatus by remember { mutableStateOf("Фотографии ещё не сделаны") }
     var photoCount by remember { mutableIntStateOf(0) }
     var documentCorners by remember { mutableStateOf<List<PointF>?>(null) }
+    var analysisFrameCount by remember { mutableIntStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -78,6 +79,7 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
         ) {
             Text("АлмаЗ-СканеР", style = MaterialTheme.typography.h5)
             Text(if (openCvReady) "OpenCV: OK" else "OpenCV: ERROR")
+            Text("Кадров обработано: $analysisFrameCount")
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -89,7 +91,7 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
                         .weight(1f),
                     onCameraReady = { camera = it },
                     onImageCaptureReady = { imageCapture = it },
-                    onDocumentDetected = { documentCorners = it },
+                    onDocumentDetected = { analysisFrameCount++; documentCorners = it },
                     documentCorners = documentCorners,
                     openCvReady = openCvReady
                 )
