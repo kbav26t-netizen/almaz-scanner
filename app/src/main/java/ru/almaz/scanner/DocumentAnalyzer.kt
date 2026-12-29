@@ -11,7 +11,9 @@ import org.opencv.imgproc.Imgproc
 import kotlin.math.atan2
 
 class DocumentAnalyzer(
-    private val onDocumentDetected: (List<PointF>?) -> Unit
+    private val onDocumentDetected: (
+        List<PointF>?, Int, Int, String?
+    ) -> Unit
 ) : ImageAnalysis.Analyzer {
 
     override fun analyze(image: ImageProxy) {
@@ -20,6 +22,11 @@ class DocumentAnalyzer(
         var edges: Mat? = null
         var hierarchy: Mat? = null
         val contours = ArrayList<MatOfPoint>()
+
+        var detected: List<PointF>? = null
+        var contourCount = 0
+        var quadrilateralCount = 0
+        var error: String? = null
 
         try {
             val plane = image.planes[0]
@@ -43,10 +50,8 @@ class DocumentAnalyzer(
 
             blurred = Mat()
             Imgproc.GaussianBlur(
-                gray,
-                blurred,
-                org.opencv.core.Size(5.0, 5.0),
-                0.0
+                gray, blurred,
+                org.opencv.core.Size(5.0, 5.0), 0.0
             )
 
             edges = Mat()
@@ -54,60 +59,54 @@ class DocumentAnalyzer(
 
             hierarchy = Mat()
             Imgproc.findContours(
-                edges,
-                contours,
-                hierarchy,
+                edges, contours, hierarchy,
                 Imgproc.RETR_LIST,
                 Imgproc.CHAIN_APPROX_SIMPLE
             )
 
+            contourCount = contours.size
             val imageArea = width.toDouble() * height
-            var detected: List<PointF>? = null
 
             for (contour in contours.sortedByDescending {
                 Imgproc.contourArea(it)
-            }.take(10)) {
+            }.take(30)) {
                 val curve = MatOfPoint2f(*contour.toArray())
                 val approx = MatOfPoint2f()
 
                 try {
                     val perimeter = Imgproc.arcLength(curve, true)
                     Imgproc.approxPolyDP(
-                        curve,
-                        approx,
-                        perimeter * 0.02,
-                        true
+                        curve, approx, perimeter * 0.02, true
                     )
 
-                    if (approx.total() == 4L &&
-                        Imgproc.contourArea(contour) > imageArea * 0.15
-                    ) {
-                        val points = approx.toArray()
-                        val centerX = points.map { it.x }.average()
-                        val centerY = points.map { it.y }.average()
+                    if (approx.total() == 4L) {
+                        quadrilateralCount++
 
-                        val ordered = points.sortedBy {
-                            atan2(it.y - centerY, it.x - centerX)
-                        }
+                        if (Imgproc.contourArea(contour) > imageArea * 0.08) {
+                            val points = approx.toArray()
+                            val centerX = points.map { it.x }.average()
+                            val centerY = points.map { it.y }.average()
 
-                        detected = ordered.map {
-                            PointF(
-                                (it.x / width).toFloat(),
-                                (it.y / height).toFloat()
-                            )
+                            val ordered = points.sortedBy {
+                                atan2(it.y - centerY, it.x - centerX)
+                            }
+
+                            detected = ordered.map {
+                                PointF(
+                                    (it.x / width).toFloat(),
+                                    (it.y / height).toFloat()
+                                )
+                            }
+                            break
                         }
-                        break
                     }
                 } finally {
                     approx.release()
                     curve.release()
                 }
             }
-
-            onDocumentDetected(detected)
-
-        } catch (_: Exception) {
-            onDocumentDetected(null)
+        } catch (e: Exception) {
+            error = "${e.javaClass.simpleName}: ${e.message}"
         } finally {
             contours.forEach { it.release() }
             hierarchy?.release()
@@ -116,5 +115,9 @@ class DocumentAnalyzer(
             gray?.release()
             image.close()
         }
+
+        onDocumentDetected(
+            detected, contourCount, quadrilateralCount, error
+        )
     }
 }

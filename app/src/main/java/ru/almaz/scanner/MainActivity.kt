@@ -62,6 +62,9 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
     var photoCount by remember { mutableIntStateOf(0) }
     var documentCorners by remember { mutableStateOf<List<PointF>?>(null) }
     var analysisFrameCount by remember { mutableIntStateOf(0) }
+    var contourCount by remember { mutableIntStateOf(0) }
+    var quadrilateralCount by remember { mutableIntStateOf(0) }
+    var analysisError by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -80,6 +83,11 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
             Text("АлмаЗ-СканеР", style = MaterialTheme.typography.h5)
             Text(if (openCvReady) "OpenCV: OK" else "OpenCV: ERROR")
             Text("Кадров обработано: $analysisFrameCount")
+            Text("Найдено контуров: $contourCount")
+            Text("Четырёхугольников: $quadrilateralCount")
+            if (analysisError != null) {
+                Text("Ошибка: $analysisError")
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -91,7 +99,13 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
                         .weight(1f),
                     onCameraReady = { camera = it },
                     onImageCaptureReady = { imageCapture = it },
-                    onDocumentDetected = { analysisFrameCount++; documentCorners = it },
+                    onDocumentDetected = { points, contours, quads, error ->
+                        analysisFrameCount++
+                        documentCorners = points
+                        contourCount = contours
+                        quadrilateralCount = quads
+                        analysisError = error
+                    },
                     documentCorners = documentCorners,
                     openCvReady = openCvReady
                 )
@@ -181,7 +195,7 @@ fun CameraPreview(
     modifier: Modifier = Modifier,
     onCameraReady: (Camera) -> Unit,
     onImageCaptureReady: (ImageCapture) -> Unit,
-    onDocumentDetected: (List<PointF>?) -> Unit,
+    onDocumentDetected: (List<PointF>?, Int, Int, String?) -> Unit,
     documentCorners: List<PointF>?,
     openCvReady: Boolean
 ) {
@@ -232,10 +246,10 @@ fun CameraPreview(
                 imageAnalysisRef.set(imageAnalysis)
                   val useCases = mutableListOf<androidx.camera.core.UseCase>(preview, imageCapture)
                   if (openCvReady) {
-                      imageAnalysis.setAnalyzer(analysisExecutor, DocumentAnalyzer { points ->
+                      imageAnalysis.setAnalyzer(analysisExecutor, DocumentAnalyzer { points, contours, quads, error ->
                           ContextCompat.getMainExecutor(ctx).execute {
                               if (!screenClosed.get()) {
-                                  onDocumentDetected(points)
+                                  onDocumentDetected(points, contours, quads, error)
                               }
                           }
                       })
