@@ -9,6 +9,8 @@ import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
 import org.opencv.imgproc.Imgproc
 import kotlin.math.atan2
+import kotlin.math.abs
+import kotlin.math.hypot
 
 class DocumentAnalyzer(
     private val onDocumentDetected: (
@@ -81,15 +83,45 @@ class DocumentAnalyzer(
 
                     if (approx.total() == 4L) {
                         quadrilateralCount++
+                        val points = approx.toArray()
+                        val polygon = MatOfPoint(*points)
 
-                        if (Imgproc.contourArea(contour) > imageArea * 0.08) {
-                            val points = approx.toArray()
+                        try {
+                            val area = Imgproc.contourArea(polygon)
+                            if (area < imageArea * 0.12 ||
+                                !Imgproc.isContourConvex(polygon)) {
+                                continue
+                            }
+
                             val centerX = points.map { it.x }.average()
                             val centerY = points.map { it.y }.average()
-
                             val ordered = points.sortedBy {
                                 atan2(it.y - centerY, it.x - centerX)
                             }
+
+                            val minSide = minOf(width, height) * 0.10
+                            val sides = ordered.indices.map { i ->
+                                val a = ordered[i]
+                                val b = ordered[(i + 1) % 4]
+                                hypot(b.x - a.x, b.y - a.y)
+                            }
+
+                            if (sides.any { it < minSide }) continue
+
+                            val rightAngleLike = ordered.indices.all { i ->
+                                val previous = ordered[(i + 3) % 4]
+                                val current = ordered[i]
+                                val next = ordered[(i + 1) % 4]
+                                val ax = previous.x - current.x
+                                val ay = previous.y - current.y
+                                val bx = next.x - current.x
+                                val by = next.y - current.y
+                                val denominator = hypot(ax, ay) * hypot(bx, by)
+                                denominator > 0.0 &&
+                                    abs((ax * bx + ay * by) / denominator) <= 0.55
+                            }
+
+                            if (!rightAngleLike) continue
 
                             detected = ordered.map {
                                 PointF(
@@ -98,6 +130,8 @@ class DocumentAnalyzer(
                                 )
                             }
                             break
+                        } finally {
+                            polygon.release()
                         }
                     }
                 } finally {
