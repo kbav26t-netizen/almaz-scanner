@@ -77,6 +77,7 @@ fun ScannerScreen(lifecycleOwner: LifecycleOwner, openCvReady: Boolean) {
             verticalArrangement = Arrangement.Center
         ) {
             Text("АлмаЗ-СканеР", style = MaterialTheme.typography.h5)
+            Text(if (openCvReady) "OpenCV: OK" else "OpenCV: ERROR")
 
             Spacer(modifier = Modifier.height(24.dp))
 
