@@ -8,7 +8,7 @@ import org.opencv.core.Mat
 
 class DocumentAnalyzer(
     private val onDocumentDetected: (
-        List<PointF>?, Int, Int, String?
+        List<PointF>?, Int, Int, Double, Int, String?
     ) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -18,6 +18,8 @@ class DocumentAnalyzer(
         var detected: List<PointF>? = null
         var contourCount = 0
         var quadrilateralCount = 0
+        var elapsedMs = 0.0
+        var strategyCount = 0
         var error: String? = null
 
         try {
@@ -46,6 +48,8 @@ class DocumentAnalyzer(
             detected = result.corners
             contourCount = result.contourCount
             quadrilateralCount = result.quadrilateralCount
+            elapsedMs = result.elapsedMs
+            strategyCount = result.strategyCount
 
         } catch (e: Exception) {
             error = "${e.javaClass.simpleName}: ${e.message}"
@@ -58,6 +62,8 @@ class DocumentAnalyzer(
             detected,
             contourCount,
             quadrilateralCount,
+            elapsedMs,
+            strategyCount,
             error
         )
     }
